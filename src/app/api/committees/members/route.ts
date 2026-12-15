@@ -46,10 +46,70 @@ export async function POST(request: Request) {
   if (auth.error) return auth.error;
 
   const body = (await request.json()) as {
+    action?: "remove";
     userId?: string;
     committeeId?: string;
     title?: "CHAIR" | "SECRETARY" | "MEMBER";
   };
+
+  if (body.action === "remove") {
+    if (!body.userId || !body.committeeId) {
+      return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+    }
+
+    const committee = await prisma.committee.findFirst({
+      where: {
+        id: body.committeeId,
+        organizationId: auth.user.orgContext!.organizationId,
+      },
+    });
+    if (!committee) {
+      return NextResponse.json({ error: "Committee not found" }, { status: 404 });
+    }
+
+    const membership = await prisma.committeeMember.findUnique({
+      where: {
+        userId_committeeId: {
+          userId: body.userId,
+          committeeId: body.committeeId,
+        },
+      },
+    });
+
+    await prisma.$transaction([
+      prisma.committeeMember.deleteMany({
+        where: {
+          userId: body.userId,
+          committeeId: body.committeeId,
+        },
+      }),
+      prisma.invite.updateMany({
+        where: {
+          userId: body.userId,
+          committeeId: body.committeeId,
+          organizationId: committee.organizationId,
+          acceptedAt: null,
+          revokedAt: null,
+        },
+        data: { revokedAt: new Date() },
+      }),
+    ]);
+
+    await logActivity({
+      entityType: "STRUCTURE",
+      entityId: membership?.id ?? committee.id,
+      action: "COMMITTEE_MEMBER_REMOVED",
+      actorId: auth.user.id,
+      organizationId: committee.organizationId,
+      metadata: {
+        userId: body.userId,
+        committeeId: body.committeeId,
+        ...(membership ? { title: membership.title } : {}),
+      },
+    });
+
+    return NextResponse.json({ ok: true });
+  }
 
   if (!body.userId || !body.committeeId || !body.title) {
     return NextResponse.json({ error: "Missing required fields" }, { status: 400 });

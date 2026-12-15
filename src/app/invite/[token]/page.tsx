@@ -21,6 +21,7 @@ type InviteData = {
   organizationName: string;
   committee: { id: string; name: string } | null;
   needsPassword: boolean;
+  roleLabel?: string | null;
 };
 
 type Step =
@@ -225,10 +226,11 @@ export default function InvitePage({
             <BrandLogo size={72} />
           </div>
           <h1 className="text-2xl font-bold text-charcoal">Join Steward</h1>
-          {invite && (
+          {invite && place && (
             <p className="text-muted text-sm">
-              You&apos;ve been invited to{" "}
-              {invite.committee?.name ?? invite.organizationName}
+              {invite.roleLabel
+                ? `You've been invited to ${place} as ${invite.roleLabel}.`
+                : `You've been invited to ${place}.`}
             </p>
           )}
         </div>
@@ -245,8 +247,9 @@ export default function InvitePage({
           {step === "ready" && invite && (
             <>
               <p className="text-sm font-semibold text-charcoal">
-                Hi {invite.name}, you&apos;ve been added to {place}. Sign in to
-                open it.
+                {invite.roleLabel
+                  ? `Hi ${invite.name}, you've been added to ${place} as ${invite.roleLabel}. Sign in to open it.`
+                  : `Hi ${invite.name}, you've been added to ${place}. Sign in to open it.`}
               </p>
               {user?.id === invite.userId ? (
                 <TouchButton
@@ -314,8 +317,9 @@ export default function InvitePage({
           {step === "confirm" && invite && (
             <>
               <p className="text-sm font-semibold text-charcoal">
-                Hi {invite.name}, confirm your email and phone to create your
-                account.
+                {invite.roleLabel
+                  ? `Hi ${invite.name}, you're invited as ${invite.roleLabel}. Confirm your email and phone to create your account.`
+                  : `Hi ${invite.name}, confirm your email and phone to create your account.`}
               </p>
               <label className="block text-xs font-bold text-muted uppercase">Email</label>
               <input

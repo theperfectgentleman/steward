@@ -39,7 +39,7 @@ export async function GET(request: Request) {
       committee: { select: { id: true, name: true } },
     },
     orderBy: { createdAt: "desc" },
-    take: 50,
+    take: 200,
   });
 
   return NextResponse.json(invites);

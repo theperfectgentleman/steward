@@ -78,9 +78,21 @@ export async function POST(request: Request) {
   const group = await getOrCreateGroup(orgId, label);
 
   if (body.action === "remove" && body.userId) {
-    await prisma.supervisoryMember.deleteMany({
-      where: { userId: body.userId, groupId: group.id },
-    });
+    await prisma.$transaction([
+      prisma.supervisoryMember.deleteMany({
+        where: { userId: body.userId, groupId: group.id },
+      }),
+      prisma.invite.updateMany({
+        where: {
+          userId: body.userId,
+          organizationId: orgId,
+          targetType: "SUPERVISORY",
+          acceptedAt: null,
+          revokedAt: null,
+        },
+        data: { revokedAt: new Date() },
+      }),
+    ]);
     return NextResponse.json({ ok: true });
   }
 

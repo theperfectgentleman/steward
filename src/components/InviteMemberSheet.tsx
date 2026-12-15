@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TouchButton } from "@/components/TouchButton";
 import { BottomSheet } from "@/components/BottomSheet";
 import { CopyLinkButton } from "@/components/CopyLinkButton";
@@ -8,6 +8,9 @@ import { FormSelect } from "@/components/FormSelect";
 import { FORM_FIELD_CLASS } from "@/lib/form-field";
 import { SUPERVISORY_TITLE_LABELS, type SupervisoryTitle } from "@/lib/types";
 import { Check } from "lucide-react";
+
+type CommitteeInviteTitle = "CHAIR" | "SECRETARY" | "MEMBER";
+type SupervisoryInviteTitle = "HEAD" | "SECRETARY" | "MEMBER";
 
 type InviteMemberSheetProps = {
   open: boolean;
@@ -17,8 +20,31 @@ type InviteMemberSheetProps = {
   targetType?: "COMMITTEE" | "SUPERVISORY";
   supervisoryLabel?: string;
   governanceTitles?: { value: SupervisoryTitle; label: string }[];
+  /** Title selected when the sheet opens. Omitted callers stay on Member. */
+  initialTitle?: CommitteeInviteTitle;
+  /** Supervisory title selected when the sheet opens. Omitted callers stay on Member. */
+  initialSupervisoryTitle?: SupervisoryInviteTitle;
   onSuccess?: () => void;
 };
+
+function blankForm(
+  title: CommitteeInviteTitle,
+  supervisoryTitle: SupervisoryInviteTitle,
+): {
+  name: string;
+  email: string;
+  phone: string;
+  title: CommitteeInviteTitle;
+  supervisoryTitle: SupervisoryTitle;
+} {
+  return {
+    name: "",
+    email: "",
+    phone: "",
+    title,
+    supervisoryTitle,
+  };
+}
 
 export function InviteMemberSheet({
   open,
@@ -28,33 +54,45 @@ export function InviteMemberSheet({
   targetType = "COMMITTEE",
   supervisoryLabel,
   governanceTitles,
+  initialTitle,
+  initialSupervisoryTitle,
   onSuccess,
 }: InviteMemberSheetProps) {
   const isGovernance = targetType === "SUPERVISORY";
-  const [form, setForm] = useState({
-    name: "",
-    email: "",
-    phone: "",
-    title: "MEMBER" as "CHAIR" | "SECRETARY" | "MEMBER",
-    supervisoryTitle: "MEMBER" as SupervisoryTitle,
-  });
+  const titlePreset = initialTitle ?? "MEMBER";
+  const supervisoryPreset = initialSupervisoryTitle ?? "MEMBER";
+  const [form, setForm] = useState(() =>
+    blankForm(titlePreset, supervisoryPreset),
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const [existingAdded, setExistingAdded] = useState(false);
+  const appliedPreset = useRef<string | null>(null);
 
   const reset = () => {
-    setForm({
-      name: "",
-      email: "",
-      phone: "",
-      title: "MEMBER",
-      supervisoryTitle: "MEMBER",
-    });
+    setForm(blankForm(titlePreset, supervisoryPreset));
     setError("");
     setInviteUrl(null);
     setExistingAdded(false);
   };
+
+  // Apply the preset once per open. Later edits in this session stay put,
+  // and a missing preset stays on Member for callers that do not pass one.
+  useEffect(() => {
+    if (!open) {
+      appliedPreset.current = null;
+      return;
+    }
+    const key = `${titlePreset}|${supervisoryPreset}`;
+    if (appliedPreset.current === key) return;
+    appliedPreset.current = key;
+    setForm((current) => ({
+      ...current,
+      title: titlePreset,
+      supervisoryTitle: supervisoryPreset,
+    }));
+  }, [open, titlePreset, supervisoryPreset]);
 
   const submit = async (sendNotifications: boolean) => {
     if (!form.name.trim() || !form.email.trim()) return;

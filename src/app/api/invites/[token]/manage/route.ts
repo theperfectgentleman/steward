@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { asPermissionUser, requireUser } from "@/lib/auth";
+import { asPermissionUser, requireActiveOrg } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { absoluteUrl, invitePath } from "@/lib/navigation";
 import { requestPublicOrigin } from "@/lib/public-origin";
@@ -12,11 +12,13 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ token: string }> },
 ) {
-  const auth = await requireUser();
+  const auth = await requireActiveOrg();
   if (auth.error) return auth.error;
 
   const { token } = await params;
-  const body = (await request.json()) as { action?: "resend" | "revoke" };
+  const body = (await request.json()) as {
+    action?: "resend" | "revoke" | "cancel";
+  };
 
   const invite = await prisma.invite.findUnique({
     where: { token },
@@ -31,6 +33,10 @@ export async function POST(
     return NextResponse.json({ error: "Invite not found" }, { status: 404 });
   }
 
+  if (invite.organizationId !== auth.org.organizationId) {
+    return NextResponse.json({ error: "Not authorized" }, { status: 403 });
+  }
+
   const perm = asPermissionUser(auth.user);
   if (!canInviteMembers(perm)) {
     return NextResponse.json({ error: "Not authorized" }, { status: 403 });
@@ -42,6 +48,65 @@ export async function POST(
       data: { revokedAt: new Date() },
     });
     return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "cancel") {
+    const pending = invite.user.status === "PENDING";
+    const seatTargeted =
+      (invite.targetType === "COMMITTEE" && Boolean(invite.committeeId)) ||
+      invite.targetType === "SUPERVISORY";
+
+    await prisma.$transaction(async (tx) => {
+      await tx.invite.update({
+        where: { id: invite.id },
+        data: { revokedAt: new Date() },
+      });
+
+      if (!pending) return;
+
+      if (invite.committeeId && invite.targetType === "COMMITTEE") {
+        await tx.committeeMember.deleteMany({
+          where: {
+            userId: invite.userId,
+            committeeId: invite.committeeId,
+          },
+        });
+      }
+
+      if (invite.targetType === "SUPERVISORY") {
+        await tx.supervisoryMember.deleteMany({
+          where: {
+            userId: invite.userId,
+            group: { organizationId: invite.organizationId },
+          },
+        });
+      }
+
+      const committeeSeats = await tx.committeeMember.count({
+        where: {
+          userId: invite.userId,
+          committee: { organizationId: invite.organizationId },
+        },
+      });
+      const supervisorySeats = await tx.supervisoryMember.count({
+        where: {
+          userId: invite.userId,
+          group: { organizationId: invite.organizationId },
+        },
+      });
+
+      if (committeeSeats === 0 && supervisorySeats === 0) {
+        await tx.organizationMembership.deleteMany({
+          where: {
+            organizationId: invite.organizationId,
+            userId: invite.userId,
+            role: "ORG_PARTICIPANT",
+          },
+        });
+      }
+    });
+
+    return NextResponse.json({ ok: true, removedSeat: pending && seatTargeted });
   }
 
   if (body.action === "resend") {

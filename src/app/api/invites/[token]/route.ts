@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { maskEmail, maskPhone, isPlaceholderEmail } from "@/lib/identity";
+import { inviteRolePhrase } from "@/lib/invite-role";
 
 export async function GET(
   _request: Request,
@@ -22,7 +23,14 @@ export async function GET(
         },
       },
       committee: { select: { id: true, name: true, charterLetter: true } },
-      organization: { select: { id: true, name: true } },
+      organization: {
+        select: {
+          id: true,
+          name: true,
+          settings: { select: { supervisoryLabel: true } },
+          roleTemplates: { select: { key: true, name: true } },
+        },
+      },
     },
   });
 
@@ -60,6 +68,15 @@ export async function GET(
       invite.user.status !== "ACTIVE" || !invite.user.passwordHash,
     targetType: invite.targetType,
     committee: invite.committee,
+    roleLabel: inviteRolePhrase({
+      targetType: invite.targetType,
+      title: invite.title,
+      orgRole: invite.orgRole,
+      customTitle: invite.customTitle,
+      isSupervisoryHead: invite.isSupervisoryHead,
+      supervisoryLabel: invite.organization.settings?.supervisoryLabel,
+      roleTemplates: invite.organization.roleTemplates,
+    }),
     expiresAt: invite.expiresAt,
   });
 }
