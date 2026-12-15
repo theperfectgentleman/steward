@@ -75,7 +75,7 @@ type OpenInvite = {
 };
 
 export function StructureBuilderView() {
-  const { user, appSettings, refreshSession } = useApp();
+  const { user, appSettings, refreshSession, refreshAppSettings } = useApp();
   const [data, setData] = useState<StructurePayload | null>(null);
   const [newCommittee, setNewCommittee] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
