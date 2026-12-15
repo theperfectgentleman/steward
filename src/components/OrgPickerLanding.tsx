@@ -80,14 +80,16 @@ export function OrgPickerLanding() {
                 <span className="hidden sm:inline">Super</span>
               </Link>
             )}
-            <OverflowDots
-              items={[
-                {
-                  label: "Create organization",
-                  onClick: () => setCreateOpen(true),
-                },
-              ]}
-            />
+            {memberships.length > 0 && (
+              <OverflowDots
+                items={[
+                  {
+                    label: "Create organization",
+                    onClick: () => setCreateOpen(true),
+                  },
+                ]}
+              />
+            )}
             <button
               type="button"
               onClick={logout}
@@ -114,14 +116,26 @@ export function OrgPickerLanding() {
                   </span>
                 </>
               ) : null}
-              . Please select an organization to continue.
+              .{" "}
+              {memberships.length === 0
+                ? "Create an organization to continue."
+                : "Please select an organization to continue."}
             </p>
           </div>
 
           <div className="mt-8 space-y-3.5">
             {memberships.length === 0 && (
-              <div className="rounded-2xl border border-stone-200/80 bg-white/90 px-5 py-6 text-center text-sm text-stone-600 shadow-sm backdrop-blur-sm">
-                You are not a member of any organization yet.
+              <div className="rounded-2xl border border-stone-200/80 bg-white/90 px-5 py-6 text-center shadow-sm backdrop-blur-sm">
+                <p className="text-sm text-stone-600">
+                  You are not a member of any organization yet.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setCreateOpen(true)}
+                  className="mt-4 flex min-h-11 w-full items-center justify-center rounded-xl bg-primary px-4 text-[15px] font-semibold text-white shadow-[0_4px_14px_rgba(47,158,122,0.28)] transition hover:bg-primary-dark active:scale-[0.99]"
+                >
+                  Create organization
+                </button>
               </div>
             )}
 
