@@ -1,3 +1,5 @@
+import { sanitizePublicOrigin } from "@/lib/public-origin";
+
 export type CommitteeRef = {
   id: string;
   charterLetter: string;
@@ -103,9 +105,10 @@ export function invitePath(token: string) {
 }
 
 export function absoluteUrl(path: string, origin?: string) {
-  const base =
+  const raw =
     origin ??
     (typeof window !== "undefined" ? window.location.origin : "");
+  const base = sanitizePublicOrigin(raw);
   return `${base.replace(/\/$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
 }
 

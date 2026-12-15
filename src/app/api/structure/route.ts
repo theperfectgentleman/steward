@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { transferOrgAdmin } from "@/lib/organizations";
 import { assertCommitteeDeletable } from "@/lib/work-context.server";
 import { logActivity } from "@/lib/activity";
+import { updateOrgSettings } from "@/lib/settings";
 
 export async function GET() {
   const auth = await requireActiveOrg();
@@ -66,6 +67,7 @@ export async function POST(request: Request) {
     action?:
       | "add_committee"
       | "rename_committee"
+      | "rename_supervisory"
       | "delete_committee"
       | "reorder_committees"
       | "ensure_supervisory"
@@ -113,14 +115,52 @@ export async function POST(request: Request) {
       return NextResponse.json(committee, { status: 201 });
     }
     case "rename_committee": {
-      if (!body.committeeId || !body.name?.trim()) {
+      const name = body.name?.trim();
+      if (!body.committeeId || !name) {
         return NextResponse.json({ error: "committeeId and name required" }, { status: 400 });
       }
-      const committee = await prisma.committee.updateMany({
+      const existing = await prisma.committee.findFirst({
         where: { id: body.committeeId, organizationId: orgId },
-        data: { name: body.name.trim() },
+        select: { id: true, name: true },
       });
-      return NextResponse.json({ ok: true, count: committee.count });
+      if (!existing) {
+        return NextResponse.json({ error: "Committee not found" }, { status: 404 });
+      }
+      if (existing.name !== name) {
+        await prisma.committee.update({
+          where: { id: existing.id },
+          data: { name },
+        });
+        await logActivity({
+          entityType: "STRUCTURE",
+          entityId: existing.id,
+          action: "COMMITTEE_RENAMED",
+          actorId: auth.user.id,
+          organizationId: orgId,
+          metadata: { from: existing.name, to: name },
+        });
+      }
+      return NextResponse.json({ ok: true, name });
+    }
+    case "rename_supervisory": {
+      const name = body.name?.trim();
+      if (!name) {
+        return NextResponse.json({ error: "name required" }, { status: 400 });
+      }
+      await updateOrgSettings(orgId, { supervisoryLabel: name });
+      await prisma.supervisoryGroup.updateMany({
+        where: { organizationId: orgId },
+        data: { name },
+      });
+      await logActivity({
+        entityType: "STRUCTURE",
+        entityId: orgId,
+        action: "SUPERVISORY_RENAMED",
+        actorId: auth.user.id,
+        organizationId: orgId,
+        metadata: { name },
+      });
+      return NextResponse.json({ ok: true, name });
     }
     case "delete_committee": {
       if (!body.committeeId) {

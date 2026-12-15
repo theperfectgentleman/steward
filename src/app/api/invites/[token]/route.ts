@@ -11,7 +11,16 @@ export async function GET(
   const invite = await prisma.invite.findUnique({
     where: { token },
     include: {
-      user: { select: { id: true, name: true, email: true, phone: true, status: true } },
+      user: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phone: true,
+          status: true,
+          passwordHash: true,
+        },
+      },
       committee: { select: { id: true, name: true, charterLetter: true } },
       organization: { select: { id: true, name: true } },
     },
@@ -47,6 +56,8 @@ export async function GET(
     phoneRaw: invite.user.phone,
     organizationId: invite.organizationId,
     organizationName: invite.organization.name,
+    needsPassword:
+      invite.user.status !== "ACTIVE" || !invite.user.passwordHash,
     targetType: invite.targetType,
     committee: invite.committee,
     expiresAt: invite.expiresAt,

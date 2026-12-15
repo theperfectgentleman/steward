@@ -10,6 +10,7 @@ import type { OrgTemplateId } from "@/lib/organizations";
 import { createOrgAdminInviteForUser } from "@/lib/invites";
 import { isValidEmail, normalizeEmail } from "@/lib/identity";
 import { logActivity } from "@/lib/activity";
+import { requestPublicOrigin } from "@/lib/public-origin";
 
 export async function GET() {
   const auth = await requirePlatformAdmin();
@@ -100,7 +101,7 @@ export async function POST(request: Request) {
         organizationId: org.id,
         userId: ownerUserId,
         createdById: auth.user.id,
-        origin: new URL(request.url).origin,
+        origin: requestPublicOrigin(request),
         organizationName: org.name,
       });
       inviteUrl = invited.inviteUrl;

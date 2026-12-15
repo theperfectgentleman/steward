@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { canManageUsers, type OrganizationMemberRole } from "@/lib/types";
 import { asPermissionUser } from "@/lib/auth";
 import { addOrgMember } from "@/lib/invites";
+import { requestPublicOrigin } from "@/lib/public-origin";
 
 export async function GET() {
   const auth = await requireActiveOrg();
@@ -75,7 +76,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const origin = new URL(request.url).origin;
+    const origin = requestPublicOrigin(request);
     const result = await addOrgMember({
       organizationId: orgId,
       createdById: auth.user.id,

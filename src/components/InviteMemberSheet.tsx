@@ -86,10 +86,11 @@ export function InviteMemberSheet({
 
       if (data.type === "existing") {
         setExistingAdded(true);
-        onSuccess?.();
-      } else {
+      }
+      if (typeof data.inviteUrl === "string" && data.inviteUrl) {
         setInviteUrl(data.inviteUrl);
       }
+      onSuccess?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not invite member");
     } finally {
@@ -122,7 +123,9 @@ export function InviteMemberSheet({
       {inviteUrl ? (
         <div className="space-y-4">
           <p className="text-sm text-muted">
-            Invite created. Share this link via WhatsApp or any channel:
+            {existingAdded
+              ? "They already have an account. Share this link so they can sign in and open the group:"
+              : "Invite created. Share this link via WhatsApp or any channel:"}
           </p>
           <p className="text-xs break-all bg-surface rounded-xl p-3 border border-charcoal/10">
             {inviteUrl}

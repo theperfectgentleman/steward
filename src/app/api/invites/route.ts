@@ -3,6 +3,7 @@ import { asPermissionUser, requireActiveOrg } from "@/lib/auth";
 import { createMemberInvite, createSupervisoryInvite } from "@/lib/invites";
 import { prisma } from "@/lib/prisma";
 import { canInviteMembers, type SupervisoryTitle } from "@/lib/types";
+import { requestPublicOrigin } from "@/lib/public-origin";
 
 const SUPERVISORY_TITLES: SupervisoryTitle[] = [
   "HEAD",
@@ -28,6 +29,7 @@ export async function GET(request: Request) {
     where: {
       organizationId: auth.org.organizationId,
       revokedAt: null,
+      acceptedAt: null,
       ...(committeeId ? { committeeId } : {}),
       ...(targetType === "SUPERVISORY" ? { targetType: "SUPERVISORY" } : {}),
     },
@@ -67,7 +69,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
   }
 
-  const origin = new URL(request.url).origin;
+  const origin = requestPublicOrigin(request);
 
   try {
     if (body.targetType === "SUPERVISORY") {

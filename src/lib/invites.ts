@@ -27,6 +27,55 @@ import { absoluteUrl, invitePath } from "@/lib/navigation";
 import { sendInviteEmail, sendAddedToCommitteeEmail } from "@/lib/notify/email";
 import { sendInviteSms, sendAddedToCommitteeSms } from "@/lib/notify/sms";
 
+async function mintJoinInvite(input: {
+  organizationId: string;
+  userId: string;
+  createdById: string;
+  origin: string;
+  targetType: "COMMITTEE" | "SUPERVISORY" | "ORGANIZATION";
+  committeeId?: string;
+  title?: CommitteeTitle;
+  orgRole?: OrganizationMemberRole;
+  isSupervisoryHead?: boolean;
+  customTitle?: string;
+}) {
+  await prisma.invite.updateMany({
+    where: {
+      userId: input.userId,
+      organizationId: input.organizationId,
+      targetType: input.targetType,
+      ...(input.committeeId ? { committeeId: input.committeeId } : {}),
+      acceptedAt: null,
+      revokedAt: null,
+    },
+    data: { revokedAt: new Date() },
+  });
+
+  const token = generateInviteToken();
+  const invite = await prisma.invite.create({
+    data: {
+      token,
+      organizationId: input.organizationId,
+      userId: input.userId,
+      targetType: input.targetType,
+      committeeId: input.committeeId,
+      title: input.title,
+      orgRole: input.orgRole,
+      isSupervisoryHead: input.isSupervisoryHead ?? false,
+      customTitle: input.customTitle,
+      createdById: input.createdById,
+      expiresAt: new Date(Date.now() + INVITE_TTL_MS),
+    },
+  });
+
+  return {
+    inviteId: invite.id,
+    token,
+    inviteUrl: absoluteUrl(invitePath(token), input.origin),
+    expiresAt: invite.expiresAt,
+  };
+}
+
 type CreateInviteInput = {
   name: string;
   email: string;
@@ -61,8 +110,6 @@ export async function createMemberInvite(input: CreateInviteInput) {
     include: { committeeMemberships: true },
   });
 
-  const loginUrl = absoluteUrl("/", input.origin);
-
   if (existing?.status === "ACTIVE" && existing.passwordHash) {
     await prisma.organizationMembership.upsert({
       where: {
@@ -94,25 +141,35 @@ export async function createMemberInvite(input: CreateInviteInput) {
       update: { title: input.title },
     });
 
+    const join = await mintJoinInvite({
+      organizationId,
+      userId: existing.id,
+      createdById: input.createdById,
+      origin: input.origin,
+      targetType: "COMMITTEE",
+      committeeId: input.committeeId,
+      title: input.title,
+    });
+
     if (input.sendNotifications) {
       await sendAddedToCommitteeEmail({
         to: email,
         name: existing.name,
         committeeName: committee.name,
-        loginUrl,
+        loginUrl: join.inviteUrl,
       });
       if (phone || existing.phone) {
         await sendAddedToCommitteeSms({
           to: phone ?? existing.phone!,
           committeeName: committee.name,
-          loginUrl,
+          loginUrl: join.inviteUrl,
         });
       }
     }
 
     await logActivity({
       entityType: "INVITE",
-      entityId: existing.id,
+      entityId: join.inviteId,
       action: "COMMITTEE_MEMBER_ADDED",
       actorId: input.createdById,
       organizationId,
@@ -122,7 +179,9 @@ export async function createMemberInvite(input: CreateInviteInput) {
     return {
       type: "existing" as const,
       userId: existing.id,
-      inviteUrl: null,
+      inviteUrl: join.inviteUrl,
+      token: join.token,
+      expiresAt: join.expiresAt,
     };
   }
 
@@ -294,7 +353,6 @@ export async function createSupervisoryInvite(input: CreateSupervisoryInviteInpu
   const existing = await prisma.user.findUnique({ where: { email } });
   const place =
     organization.settings?.supervisoryLabel ?? organization.name;
-  const loginUrl = absoluteUrl("/", input.origin);
 
   const upsertSeat = async (userId: string) => {
     await prisma.organizationMembership.upsert({
@@ -334,23 +392,38 @@ export async function createSupervisoryInvite(input: CreateSupervisoryInviteInpu
 
   if (existing?.status === "ACTIVE" && existing.passwordHash) {
     await upsertSeat(existing.id);
+    const join = await mintJoinInvite({
+      organizationId: input.organizationId,
+      userId: existing.id,
+      createdById: input.createdById,
+      origin: input.origin,
+      targetType: "SUPERVISORY",
+      isSupervisoryHead: isHead,
+      customTitle: input.title,
+    });
     if (input.sendNotifications !== false) {
       await sendAddedToCommitteeEmail({
         to: email,
         name: existing.name,
         committeeName: place,
-        loginUrl,
+        loginUrl: join.inviteUrl,
       });
     }
     await logActivity({
       entityType: "INVITE",
-      entityId: existing.id,
+      entityId: join.inviteId,
       action: "GOVERNANCE_MEMBER_ADDED",
       actorId: input.createdById,
       organizationId: input.organizationId,
       metadata: { title: input.title },
     });
-    return { type: "existing" as const, userId: existing.id, inviteUrl: null };
+    return {
+      type: "existing" as const,
+      userId: existing.id,
+      inviteUrl: join.inviteUrl,
+      token: join.token,
+      expiresAt: join.expiresAt,
+    };
   }
 
   const user =
@@ -541,8 +614,6 @@ export async function addOrgMember(input: AddOrgMemberInput) {
 
   const existing = await findUserByEmailOrPhone(email, phone);
   const send = input.sendNotifications ?? true;
-  const loginUrl = absoluteUrl("/", input.origin);
-
   if (input.mode === "create") {
     if (existing) {
       throw new Error(
@@ -599,24 +670,38 @@ export async function addOrgMember(input: AddOrgMemberInput) {
         },
       });
 
+      const join = await mintJoinInvite({
+        organizationId: input.organizationId,
+        userId: existing.id,
+        createdById: input.createdById,
+        origin: input.origin,
+        targetType: "ORGANIZATION",
+        orgRole: input.orgRole,
+      });
+
       if (send) {
         await sendAddedToCommitteeEmail({
           to: existing.email,
           name: existing.name,
           committeeName: organization.name,
-          loginUrl,
+          loginUrl: join.inviteUrl,
         });
         const smsTo = phone ?? existing.phone;
         if (smsTo) {
           await sendAddedToCommitteeSms({
             to: smsTo,
             committeeName: organization.name,
-            loginUrl,
+            loginUrl: join.inviteUrl,
           });
         }
       }
 
-      return { type: "existing" as const, userId: existing.id };
+      return {
+        type: "existing" as const,
+        userId: existing.id,
+        inviteUrl: join.inviteUrl,
+        token: join.token,
+      };
     }
   }
 

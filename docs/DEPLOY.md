@@ -25,6 +25,7 @@ After changing the Dockerfile (especially collab runtime deps), trigger a **full
 | `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` | For uploads | R2 API token |
 | `R2_BUCKET` / `R2_ENDPOINT` | For uploads | Bucket + S3 endpoint |
 | `BREVO_*` or `BREVO_API_KEY` | For email | Invites, OTP, attention digests |
+| `NEXT_PUBLIC_APP_URL` | **Yes (prod)** | Public https origin for invite links, e.g. `https://your-domain.com`. Without it, emails can point at the container listen address `0.0.0.0:3000`. |
 | `GROQ_API_KEY` | No | Optional AI |
 
 3. Reverse proxy:

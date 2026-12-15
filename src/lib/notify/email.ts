@@ -232,7 +232,7 @@ export async function sendAddedToCommitteeEmail(params: {
     preview: `You've been added to ${params.committeeName}`,
     greeting: `Hi ${params.name},`,
     bodyHtml: `<p style="margin:0 0 12px;">You've been added to <strong>${params.committeeName}</strong> on Steward.</p>
-${emailButton(params.loginUrl, "Open Steward")}`,
+${emailButton(params.loginUrl, "Open your invitation")}`,
     footerNote: `Sent by Steward for ${params.committeeName}.`,
   });
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { asPermissionUser, requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { absoluteUrl, invitePath } from "@/lib/navigation";
+import { requestPublicOrigin } from "@/lib/public-origin";
 import { sendInviteEmail } from "@/lib/notify/email";
 import { sendInviteSms } from "@/lib/notify/sms";
 import { canInviteMembers } from "@/lib/types";
@@ -52,7 +53,7 @@ export async function POST(
       },
     });
 
-    const origin = new URL(request.url).origin;
+    const origin = requestPublicOrigin(request);
     const inviteUrl = absoluteUrl(invitePath(token), origin);
 
     await sendInviteEmail({

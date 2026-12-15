@@ -20,9 +20,18 @@ type InviteData = {
   organizationId: string;
   organizationName: string;
   committee: { id: string; name: string } | null;
+  needsPassword: boolean;
 };
 
-type Step = "loading" | "error" | "confirm" | "channel" | "otp" | "password" | "done";
+type Step =
+  | "loading"
+  | "error"
+  | "confirm"
+  | "channel"
+  | "otp"
+  | "password"
+  | "ready"
+  | "done";
 
 export default function InvitePage({
   params,
@@ -31,7 +40,7 @@ export default function InvitePage({
 }) {
   const { token } = use(params);
   const router = useRouter();
-  const { user, loading: authLoading, establishSession, enterOrganization } = useApp();
+  const { user, login, establishSession, enterOrganization } = useApp();
 
   const [step, setStep] = useState<Step>("loading");
   const [invite, setInvite] = useState<InviteData | null>(null);
@@ -55,7 +64,7 @@ export default function InvitePage({
         setInvite(data);
         setEmail(data.emailRaw);
         setPhone(data.phoneRaw ?? "");
-        setStep("confirm");
+        setStep(data.needsPassword ? "confirm" : "ready");
       })
       .catch((e: Error) => {
         setError(e.message);
@@ -132,6 +141,47 @@ export default function InvitePage({
     }
   };
 
+  const enterInvitedOrg = async () => {
+    if (!invite) return;
+    const res = await fetch(`/api/invites/${token}/accept`, { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error ?? "Could not open this invitation");
+    if (invite.committee?.id) {
+      localStorage.setItem("unitycommit-committee", invite.committee.id);
+    }
+    if (invite.organizationId) {
+      await enterOrganization(invite.organizationId);
+    }
+    router.replace(homePath(invite.committee?.id));
+  };
+
+  const continueSignedIn = async () => {
+    if (!invite) return;
+    setSubmitting(true);
+    setError("");
+    try {
+      await enterInvitedOrg();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not continue");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const signInAndContinue = async () => {
+    if (!invite) return;
+    setSubmitting(true);
+    setError("");
+    try {
+      await login(email.trim(), newPassword);
+      await enterInvitedOrg();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not sign in");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const finishSetup = async () => {
     if (!invite) return;
     setSubmitting(true);
@@ -165,19 +215,7 @@ export default function InvitePage({
     }
   };
 
-  useEffect(() => {
-    if (user && step !== "done" && step !== "loading" && step !== "error") {
-      router.replace("/");
-    }
-  }, [user, step, router]);
-
-  if (authLoading && step === "loading") {
-    return <p className="text-center py-16 text-muted">Loading…</p>;
-  }
-
-  if (user && step !== "done" && step !== "error") {
-    return <p className="text-center py-16 text-muted">Redirecting…</p>;
-  }
+  const place = invite?.committee?.name ?? invite?.organizationName;
 
   return (
     <div className="min-h-dvh flex flex-col items-center justify-center px-4 py-8 bg-surface">
@@ -196,8 +234,81 @@ export default function InvitePage({
         </div>
 
         <div className="bg-white rounded-3xl border-2 border-charcoal/10 p-6 space-y-4 shadow-sm">
+          {step === "loading" && (
+            <p className="text-sm text-muted">Loading your invitation…</p>
+          )}
+
           {step === "error" && (
             <p className="text-sm text-accent bg-accent/10 rounded-xl p-3">{error}</p>
+          )}
+
+          {step === "ready" && invite && (
+            <>
+              <p className="text-sm font-semibold text-charcoal">
+                Hi {invite.name}, you&apos;ve been added to {place}. Sign in to
+                open it.
+              </p>
+              {user?.id === invite.userId ? (
+                <TouchButton
+                  size="lg"
+                  className="w-full"
+                  disabled={submitting}
+                  onClick={continueSignedIn}
+                >
+                  Continue
+                </TouchButton>
+              ) : (
+                <>
+                  {user && (
+                    <p className="text-sm text-muted">
+                      You&apos;re signed in as {user.name}. Sign in as{" "}
+                      {invite.name} to accept this invitation.
+                    </p>
+                  )}
+                  <label className="block text-xs font-bold text-muted uppercase">
+                    Email
+                  </label>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className={FORM_FIELD_CLASS}
+                  />
+                  <label className="block text-xs font-bold text-muted uppercase">
+                    Password
+                  </label>
+                  <div className="relative w-full">
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      className={`${FORM_FIELD_CLASS} pr-12`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-charcoal/45 hover:text-charcoal focus:outline-none p-2"
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                    >
+                      {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                    </button>
+                  </div>
+                  {error && (
+                    <p className="text-sm text-accent bg-accent/10 rounded-xl p-3">
+                      {error}
+                    </p>
+                  )}
+                  <TouchButton
+                    size="lg"
+                    className="w-full"
+                    disabled={submitting || !email.trim() || !newPassword}
+                    onClick={signInAndContinue}
+                  >
+                    Sign in
+                  </TouchButton>
+                </>
+              )}
+            </>
           )}
 
           {step === "confirm" && invite && (

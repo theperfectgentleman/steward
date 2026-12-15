@@ -1,4 +1,4 @@
-const CACHE_NAME = "steward-v5";
+const CACHE_NAME = "steward-v6";
 const PRECACHE = [
   "/manifest.json",
   "/icon-192.png",
@@ -29,20 +29,15 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
 
-  // Never cache API, auth, or Next.js internals
+  // Leave documents, API, and Next internals to the browser. Intercepting a
+  // navigation and resolving respondWith(undefined) — network error, nothing
+  // cached — makes Chrome show "This page couldn't load".
   if (
+    request.mode === "navigate" ||
     url.pathname.startsWith("/api/") ||
     url.pathname.startsWith("/_next/") ||
     url.search.includes("_rsc")
   ) {
-    return;
-  }
-
-  // HTML navigations: always network-first
-  if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request).catch(() => caches.match(request)),
-    );
     return;
   }
 
@@ -57,7 +52,7 @@ self.addEventListener("fetch", (event) => {
           }
           return response;
         })
-        .catch(() => caches.match(request)),
+        .catch(async () => (await caches.match(request)) ?? Response.error()),
     );
   }
 });

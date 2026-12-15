@@ -25,7 +25,7 @@ type User = {
 
 type Committee = {
   id: string;
-  charterLetter: string;
+  charterLetter: string | null;
   name: string;
   budget?: number | null;
   reportingFrequency?: string | null;
@@ -271,7 +271,7 @@ export function AdminView() {
                 setInviteOpen(true);
               }}
             >
-              Invite to {c.charterLetter.toUpperCase()}
+              Invite to {c.charterLetter ? c.charterLetter.toUpperCase() : c.name}
             </TouchButton>
           ))}
         </div>
