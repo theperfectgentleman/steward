@@ -68,7 +68,6 @@ export function AdminView() {
     description: "",
   });
   const [inviteOpen, setInviteOpen] = useState(false);
-  const [inviteCommitteeId, setInviteCommitteeId] = useState<string | null>(null);
   const [editOrgOpen, setEditOrgOpen] = useState(false);
 
   const refresh = () => {
@@ -204,7 +203,7 @@ export function AdminView() {
       <div>
         <h1 className="text-xl font-extrabold text-charcoal tracking-tight">Admin</h1>
         <p className="text-muted mt-0.5 text-sm font-medium">
-          Users, structure, RBAC, supervisory roster & committee config
+          People, committees, and organization settings
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <button
@@ -230,73 +229,66 @@ export function AdminView() {
       </div>
 
       {canToggleBudgets && (
-        <section className="rounded-xl border border-charcoal/10 bg-white p-4 shadow-xs">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h2 className="text-sm font-bold text-charcoal uppercase tracking-wider text-accent">
-                Feature settings
-              </h2>
-              <p className="text-sm text-muted mt-1 max-w-xl">
-                Committee budgets are hidden by default. Enable this to show
-                operational budget amounts on committee overviews and in admin
-                configuration.
-              </p>
-            </div>
-            <TouchButton
-              variant={budgetsEnabled ? "primary" : "ghost"}
-              disabled={saving}
-              onClick={toggleBudgets}
-              className="shrink-0"
-            >
-              {budgetsEnabled ? "Budgets enabled" : "Enable budgets"}
-            </TouchButton>
+        <section className="flex items-center justify-between gap-4 rounded-xl border border-charcoal/10 bg-white px-4 py-3 shadow-xs">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-charcoal">Committee budgets</h2>
+            <p className="text-sm text-muted mt-0.5">
+              Show budget amounts on committee overviews and in configuration.
+            </p>
           </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={budgetsEnabled}
+            aria-label={budgetsEnabled ? "Disable committee budgets" : "Enable committee budgets"}
+            disabled={saving}
+            onClick={toggleBudgets}
+            className={`relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
+              budgetsEnabled ? "bg-primary" : "bg-charcoal/20"
+            }`}
+          >
+            <span
+              className={`absolute top-0.5 left-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform ${
+                budgetsEnabled ? "translate-x-5" : ""
+              }`}
+            />
+          </button>
         </section>
       )}
 
-      <section className="rounded-2xl border border-accent/20 bg-accent/5 p-4">
-        <h2 className="text-sm font-bold text-charcoal">Member invites</h2>
-        <p className="text-sm text-muted mt-2">
-          Invite committee members by email, SMS, or shareable link. They confirm their
-          details, verify via OTP, and set a password.
-        </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {committees.slice(0, 6).map((c) => (
-            <TouchButton
-              key={c.id}
-              size="md"
-              variant="secondary"
-              onClick={() => {
-                setInviteCommitteeId(c.id);
-                setInviteOpen(true);
-              }}
-            >
-              Invite to {c.charterLetter ? c.charterLetter.toUpperCase() : c.name}
-            </TouchButton>
-          ))}
+      <section className="rounded-xl border border-charcoal/10 bg-white p-4 shadow-xs">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-charcoal">Member invites</h2>
+            <p className="text-sm text-muted mt-0.5">
+              Invite by email or SMS, or share a link. They confirm their details,
+              verify via OTP, and set a password.
+            </p>
+          </div>
+          <TouchButton
+            className="shrink-0"
+            disabled={committees.length === 0}
+            onClick={() => setInviteOpen(true)}
+          >
+            Invite member
+          </TouchButton>
         </div>
       </section>
 
       <InviteMemberSheet
         open={inviteOpen}
         onClose={() => setInviteOpen(false)}
-        committeeId={inviteCommitteeId ?? ""}
-        committeeName={
-          committees.find((c) => c.id === inviteCommitteeId)?.name
-        }
+        committees={committees.map((c) => ({
+          id: c.id,
+          name: c.name,
+          charterLetter: c.charterLetter,
+        }))}
       />
 
       <EditOrgSheet
         open={editOrgOpen}
         onClose={() => setEditOrgOpen(false)}
       />
-
-      <section className="rounded-2xl border border-accent/20 bg-accent/5 p-4">
-        <h2 className="text-sm font-bold text-charcoal">Planned</h2>
-        <ul className="text-sm text-muted mt-2 space-y-1 list-disc pl-5">
-          <li>SMS notifications</li>
-        </ul>
-      </section>
 
       <section className="bg-white rounded-xl border border-charcoal/5 p-4 space-y-3 shadow-xs">
         <h2 className="font-bold text-charcoal text-sm uppercase tracking-wider text-accent">
@@ -308,7 +300,7 @@ export function AdminView() {
               m.customTitle ||
               SUPERVISORY_TITLE_LABELS[(m.title as SupervisoryTitle) ?? "MEMBER"];
             return (
-            <li key={m.id} className="flex flex-col gap-2 p-3 rounded-xl border border-charcoal/10 sm:flex-row sm:items-center sm:justify-between">
+            <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border border-charcoal/10">
               <div className="min-w-0">
                 <span className="font-medium text-charcoal block">
                   {m.user.name} {m.isHead && <span className="text-xs text-accent">(Head)</span>}

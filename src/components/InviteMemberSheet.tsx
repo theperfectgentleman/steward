@@ -12,11 +12,19 @@ import { Check } from "lucide-react";
 type CommitteeInviteTitle = "CHAIR" | "SECRETARY" | "MEMBER";
 type SupervisoryInviteTitle = "HEAD" | "SECRETARY" | "MEMBER";
 
+type InviteCommitteeOption = {
+  id: string;
+  name: string;
+  charterLetter?: string | null;
+};
+
 type InviteMemberSheetProps = {
   open: boolean;
   onClose: () => void;
   committeeId?: string | null;
   committeeName?: string;
+  /** When no committee is preselected, the sheet asks the inviter to pick one. */
+  committees?: InviteCommitteeOption[];
   targetType?: "COMMITTEE" | "SUPERVISORY";
   supervisoryLabel?: string;
   governanceTitles?: { value: SupervisoryTitle; label: string }[];
@@ -51,6 +59,7 @@ export function InviteMemberSheet({
   onClose,
   committeeId,
   committeeName,
+  committees,
   targetType = "COMMITTEE",
   supervisoryLabel,
   governanceTitles,
@@ -68,10 +77,17 @@ export function InviteMemberSheet({
   const [error, setError] = useState("");
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const [existingAdded, setExistingAdded] = useState(false);
+  const [pickedCommitteeId, setPickedCommitteeId] = useState(committeeId ?? "");
   const appliedPreset = useRef<string | null>(null);
+  const needsCommitteePick = !isGovernance && !committeeId;
+  const effectiveCommitteeId = committeeId || pickedCommitteeId || "";
+  const resolvedCommitteeName =
+    committeeName ||
+    committees?.find((c) => c.id === effectiveCommitteeId)?.name;
 
   const reset = () => {
     setForm(blankForm(titlePreset, supervisoryPreset));
+    setPickedCommitteeId(committeeId ?? "");
     setError("");
     setInviteUrl(null);
     setExistingAdded(false);
@@ -94,9 +110,14 @@ export function InviteMemberSheet({
     }));
   }, [open, titlePreset, supervisoryPreset]);
 
+  useEffect(() => {
+    if (!open) return;
+    setPickedCommitteeId(committeeId ?? "");
+  }, [open, committeeId]);
+
   const submit = async (sendNotifications: boolean) => {
     if (!form.name.trim() || !form.email.trim()) return;
-    if (!isGovernance && !committeeId) return;
+    if (!isGovernance && !effectiveCommitteeId) return;
     setSubmitting(true);
     setError("");
     try {
@@ -114,7 +135,7 @@ export function InviteMemberSheet({
                 supervisoryTitle: form.supervisoryTitle,
               }
             : {
-                committeeId,
+                committeeId: effectiveCommitteeId,
                 title: form.title,
               }),
         }),
@@ -145,9 +166,14 @@ export function InviteMemberSheet({
 
   const sheetTitle = isGovernance
     ? `Invite to ${supervisoryLabel ?? "governance"}`
-    : committeeName
-      ? `Invite to ${committeeName}`
+    : resolvedCommitteeName
+      ? `Invite to ${resolvedCommitteeName}`
       : "Invite member";
+  const canSubmit =
+    !submitting &&
+    !!form.name.trim() &&
+    !!form.email.trim() &&
+    (isGovernance || !!effectiveCommitteeId);
 
   return (
     <BottomSheet
@@ -200,6 +226,29 @@ export function InviteMemberSheet({
         </div>
       ) : (
         <div className="space-y-4">
+          {needsCommitteePick && (
+            <label className="block">
+              <span className="text-xs font-bold text-charcoal-muted uppercase tracking-wider">
+                Committee
+              </span>
+              <div className="mt-2">
+                <FormSelect
+                  value={pickedCommitteeId}
+                  aria-label="Committee"
+                  onChange={(e) => setPickedCommitteeId(e.target.value)}
+                >
+                  <option value="">Select a committee…</option>
+                  {(committees ?? []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.charterLetter
+                        ? `${c.charterLetter.toUpperCase()} — ${c.name}`
+                        : c.name}
+                    </option>
+                  ))}
+                </FormSelect>
+              </div>
+            </label>
+          )}
           <input
             placeholder="Full name"
             value={form.name}
@@ -256,7 +305,7 @@ export function InviteMemberSheet({
           )}
           <TouchButton
             className="w-full"
-            disabled={submitting || !form.name.trim() || !form.email.trim()}
+            disabled={!canSubmit}
             onClick={() => submit(true)}
           >
             Send email & SMS
@@ -264,7 +313,7 @@ export function InviteMemberSheet({
           <TouchButton
             variant="secondary"
             className="w-full"
-            disabled={submitting || !form.name.trim() || !form.email.trim()}
+            disabled={!canSubmit}
             onClick={() => submit(false)}
           >
             Create invite link only
