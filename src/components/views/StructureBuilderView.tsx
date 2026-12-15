@@ -1181,7 +1181,7 @@ function isSupervisoryTitleChoice(
 function inviteCancelRemovesSeat(invite: OpenInvite) {
   const status = invite.user.status;
   if (status === "PENDING") return true;
-  if (status == null || status === "") return !invite.acceptedAt;
+  if (status == null) return !invite.acceptedAt;
   return false;
 }
 
